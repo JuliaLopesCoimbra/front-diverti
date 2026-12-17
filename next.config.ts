@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Servidor enxuto para o Docker. Na Vercel (VERCEL=1) vale o build padrao dela.
+  ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   images: {
     remotePatterns: [
       {
@@ -25,6 +27,10 @@ const nextConfig: NextConfig = {
       },
     ],
     unoptimized: false,
+  },
+  async rewrites() {
+    const api = process.env.API_BACKEND_URL?.replace(/\/$/, "");
+    return api ? [{ source: "/api/:path*", destination: `${api}/:path*` }] : [];
   },
   async headers() {
     return [
