@@ -8,7 +8,6 @@ import {
   Typography,
   Stack,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   // Badge, // sistema de compra (carrinho) desativado
@@ -26,6 +25,7 @@ type Stage = "intro" | "camera" | "results";
 
 interface SearchResult {
   url: string;
+  thumbUrl?: string;
   similarity?: number;
   label?: string;
   mediaType?: "image" | "video";
@@ -35,7 +35,7 @@ interface PhotoAIPageProps {
   eventId?: number;
 }
 
-export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) {
+function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) {
   const eventId = eventIdProp ?? (typeof window !== "undefined" ? parseInt(localStorage.getItem("circuito_selectedEventId") ?? "0") || 0 : 0);
   const { getCache, setCache } = useFeedCache();
   const cacheKey = `photo-ai-results-event-${eventId}`;
@@ -363,6 +363,7 @@ export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) 
             console.log("Processando match:", m);
             return {
               url: m.image_url || m.url || m.image || "",
+              thumbUrl: m.thumbnail_url || undefined,
               similarity: m.similarity,
               label: m.name || m.external_image_id,
               mediaType: (m.media_type === "video" ? "video" : "image") as "image" | "video",
@@ -391,296 +392,204 @@ export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) 
     }
   };
 
+  const primaryBtnSx = {
+    background: "#ffffff",
+    color: "#111111",
+    borderRadius: 2,
+    minHeight: 52,
+    fontSize: 16,
+    fontWeight: 600,
+    textTransform: "none" as const,
+    boxShadow: "none",
+    "&:hover": { background: "#e8e8e8", boxShadow: "none" },
+    "&.Mui-disabled": { background: "rgba(255,255,255,0.16)", color: "rgba(255,255,255,0.6)" },
+  };
+
+  const secondaryBtnSx = {
+    color: "#ffffff",
+    borderColor: "rgba(255,255,255,0.28)",
+    borderRadius: 2,
+    minHeight: 40,
+    fontWeight: 600,
+    textTransform: "none" as const,
+    "&:hover": { borderColor: "#ffffff", background: "rgba(255,255,255,0.06)" },
+  };
+
+  const noticeSx = {
+    width: "100%",
+    p: 1.5,
+    borderRadius: 2,
+    background: "rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.16)",
+    color: "#ffffff",
+    fontSize: 14,
+    lineHeight: 1.45,
+    textAlign: "center" as const,
+  };
+
   const renderIntro = () => (
     <Box
       sx={{
-        minHeight: "100vh",
+        minHeight: "70vh",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        px: 3,
+        py: 4,
+        maxWidth: 440,
+        mx: "auto",
+        textAlign: "center",
       }}
     >
-      {/* Container centralizado para desktop */}
       <Box
         sx={{
-          width: "100%",
-          maxWidth: "1200px",
+          width: 96,
+          height: 96,
+          borderRadius: "50%",
           display: "flex",
-          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "#ffffff",
+          background: "rgba(255,255,255,0.06)",
+          border: "1px solid rgba(255,255,255,0.2)",
         }}
       >
-        <Box px={4} py={3} display="flex" flexDirection="column" gap={3} sx={{ maxWidth: 700, width: "100%", alignSelf: "center" }}>
-          <Box
-            sx={{
-              background: "#e9e8ed",
-              borderRadius: 2,
-              display: "flex",
-              gap: 2,
-              p: 2,
-              alignItems: "center",
+        <CameraAltOutlinedIcon sx={{ fontSize: 40 }} />
+      </Box>
+
+      <Stack gap={1}>
+        <Typography component="h1" sx={{ color: "#ffffff", fontSize: 26, fontWeight: 700, lineHeight: 1.2 }}>
+          Ache suas fotos
+        </Typography>
+        <Typography sx={{ color: "rgba(255,255,255,0.72)", fontSize: 16, lineHeight: 1.5 }}>
+          Uma selfie e encontramos você no evento.
+        </Typography>
+      </Stack>
+
+      {cameraError && <Box role="alert" sx={noticeSx}>{cameraError}</Box>}
+
+      <Button
+        variant="contained"
+        fullWidth
+        sx={primaryBtnSx}
+        onClick={requestCamera}
+        disabled={isRequestingCamera}
+        startIcon={isRequestingCamera ? undefined : <CameraAltOutlinedIcon />}
+      >
+        {isRequestingCamera ? <CircularProgress size={22} color="inherit" /> : "Tirar selfie"}
+      </Button>
+    </Box>
+  );
+
+  const renderCamera = () => {
+    const busy = countdown !== null || isUploading;
+    return (
+      <Box
+        sx={{
+          minHeight: "70vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 3,
+          px: 3,
+          py: 3,
+          maxWidth: 440,
+          mx: "auto",
+        }}
+      >
+        <Box
+          sx={{
+            width: "100%",
+            maxWidth: 280,
+            aspectRatio: "3 / 4",
+            border: "2px solid rgba(255,255,255,0.9)",
+            borderRadius: "50%",
+            overflow: "hidden",
+            background: "#111111",
+            position: "relative",
+            flexShrink: 0,
+          }}
+        >
+          <video
+            ref={videoRef}
+            playsInline
+            autoPlay
+            muted
+            onLoadedMetadata={() => {
+              if (videoRef.current) {
+                videoRef.current.play().catch(() => {});
+              }
             }}
-          >
+            onPlaying={() => {
+              // Vídeo realmente iniciou; remove mensagem de erro se foi exibida por engano
+              setCameraError(null);
+            }}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              borderRadius: "50%",
+            }}
+          />
+
+          {countdown !== null && (
             <Box
               sx={{
-                width: 54,
-                height: 54,
-                borderRadius: "50%",
-                border: "2px solid #4c36e0",
+                position: "absolute",
+                inset: 0,
+                backgroundColor: "rgba(0, 0, 0, 0.6)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#4c36e0",
-                background: "#fff",
+                zIndex: 10,
               }}
             >
-              <ImageOutlinedIcon fontSize="medium" />
-            </Box>
-            <Box>
-              <Typography variant="body2" color="text.secondary">
-              Encontre suas fotos por reconhecimento facial.Tire uma selfie ou envie sua foto de rosto.
+              <Typography sx={{ color: "#ffffff", fontSize: 96, fontWeight: 700, lineHeight: 1 }}>
+                {countdown}
               </Typography>
             </Box>
-          </Box>
+          )}
 
-          <Box display="flex" flexDirection="column" gap={1}>
-            <Typography variant="h6" fontWeight={700}>
-              Encontre suas fotos tiradas durante o evento
-            </Typography>
-            <Typography variant="body1">
-            Utilizamos reconhecimento facial para localizar suas fotos com rapidez e segurança.
-             Basta tirar uma selfie ou enviar uma foto do seu rosto, e o sistema encontrará automaticamente todas as imagens em que você aparece.
-            </Typography>
-          </Box>
-
-          <Button
-            variant="contained"
-            size="large"
-            fullWidth
-            sx={{
-              background: "#ffffff",
-              color: "#111111",
-              borderRadius: 2,
-              py: 1.5,
-              "&:hover": {
-                background: "#e8e8e8",
-              },
-            }}
-            onClick={requestCamera}
-            disabled={isRequestingCamera}
-          >
-            {isRequestingCamera ? (
-              <CircularProgress size={22} color="inherit" />
-            ) : (
-              "Procurar agora"
-            )}
-          </Button>
+          {isUploading && countdown === null && (
+            <Box
+              sx={{
+                position: "absolute",
+                inset: 0,
+                backgroundColor: "rgba(0, 0, 0, 0.6)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 10,
+              }}
+            >
+              <CircularProgress size={56} sx={{ color: "#ffffff" }} />
+            </Box>
+          )}
         </Box>
-      </Box>
-    </Box>
-  );
 
-  const renderCamera = () => (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-      }}
-    >
-      {/* Container centralizado para desktop */}
-      <Box
-        sx={{
-          width: "100%",
-          maxWidth: "1200px",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <Box px={2} py={2} display="flex" flexDirection="column" gap={2} sx={{ maxWidth: 700, width: "100%", alignSelf: "center" }}>
-          <Box
-            sx={{
-              width: "100%",
-              maxWidth: 320,
-              margin: "0 auto",
-              aspectRatio: "3 / 4",
-              border: "3px solid #7c3aed",
-              borderRadius: "50%",
-              overflow: "hidden",
-              background: "#d9d9d9",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              position: "relative",
-              flexShrink: 0,
-            }}
-          >
-        <video
-          ref={videoRef}
-          playsInline
-          autoPlay
-          muted
-          onLoadedMetadata={() => {
-            if (videoRef.current) {
-              videoRef.current.play().catch(() => {});
-            }
-          }}
-          onPlaying={() => {
-            // Vídeo realmente iniciou; remove mensagem de erro se foi exibida por engano
-            setCameraError(null);
-          }}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            borderRadius: "50%",
-          }}
-        />
-        
-        {countdown !== null && (
-          <Box
-            sx={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10,
-              borderRadius: "50%",
-              overflow: "hidden",
-            }}
-          >
-            <Typography
-              variant="h1"
-              sx={{
-                color: "white",
-                fontSize: 120,
-                fontWeight: 700,
-              }}
-            >
-              {countdown}
-            </Typography>
-          </Box>
-        )}
-
-        {isUploading && countdown === null && (
-          <Box
-            sx={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.7)",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10,
-              gap: 2,
-              borderRadius: "50%",
-              overflow: "hidden",
-            }}
-          >
-            <CircularProgress size={60} sx={{ color: "#fff" }} />
-            <Typography
-              variant="h6"
-              sx={{
-                color: "white",
-                fontWeight: 600,
-              }}
-            >
-              Buscando fotos...
-            </Typography>
-          </Box>
-        )}
-
-        {countdown === null && !isUploading && (
-          <Button
-            variant="contained"
-            size="small"
-            onClick={handleSearch}
-            disabled={isUploading || countdown !== null}
-            sx={{ 
-              position: "absolute",
-              bottom: 20,
-              left: "50%",
-              transform: "translateX(-50%)",
-              background: "#ffffff",
-              color: "#111111",
-              borderRadius: 2,
-              px: 3,
-              py: 1,
-              fontSize: 14,
-              fontWeight: 600,
-              textTransform: "none",
-              zIndex: 5,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-              "&:hover": {
-                background: "#e8e8e8",
-              },
-            }}
-          >
-            Pronto
-          </Button>
-        )}
-      </Box>
-
-      {cameraError && (
-        <Typography color="error" textAlign="center" sx={{ fontSize: 14 }}>
-          {cameraError}
-        </Typography>
-      )}
-
-      {countdown === null && !isUploading && (
-        <Stack gap={0.5} sx={{ px: 1, py: 1 }}>
-          <Typography 
-            variant="body1" 
-            textAlign="center" 
-            fontWeight={700}
-            sx={{ 
-              color: "white",
-              fontSize: 16,
-              lineHeight: 1.4,
-            }}
-          >
-            Primeiro, posicione seu rosto dentro da marcação.
+        {cameraError ? (
+          <Box role="alert" sx={noticeSx}>{cameraError}</Box>
+        ) : (
+          <Typography sx={{ color: "rgba(255,255,255,0.8)", fontSize: 16, textAlign: "center" }}>
+            Centralize o rosto no oval
           </Typography>
-          <Typography 
-            variant="body2" 
-            textAlign="center" 
-            sx={{ 
-              color: "#666",
-              fontSize: 14,
-              lineHeight: 1.4,
-            }}
-          >
-            Clique em "Pronto" quando estiver enquadrado.
-          </Typography>
-        </Stack>
-      )}
+        )}
 
-      {countdown !== null && (
-        <Typography
-          variant="body1"
-          textAlign="center"
-          sx={{
-            color: "white",
-            fontSize: 16,
-            fontWeight: 600,
-          }}
+        <Button
+          variant="contained"
+          fullWidth
+          onClick={handleSearch}
+          disabled={busy}
+          sx={primaryBtnSx}
         >
-          Preparando captura...
-        </Typography>
-      )}
-        </Box>
+          {countdown !== null ? "Prepare-se…" : isUploading ? "Buscando…" : "Tirar foto"}
+        </Button>
       </Box>
-    </Box>
-  );
+    );
+  };
 
   const handlePhotoClick = (photo: SearchResult) => {
     setSelectedPhoto(photo);
@@ -734,133 +643,108 @@ export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) 
   const renderResults = () => (
     <Box
       sx={{
-        minHeight: "100vh",
         display: "flex",
         flexDirection: "column",
-        alignItems: "center",
+        gap: 2.5,
+        px: 2,
+        py: 3,
+        maxWidth: 700,
+        mx: "auto",
       }}
     >
-      {/* Container centralizado para desktop */}
-      <Box
-        sx={{
-          width: "100%",
-          maxWidth: "1200px",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <Box px={2} py={3} display="flex" flexDirection="column" gap={2} sx={{ maxWidth: 700, width: "100%", alignSelf: "center" }}>
-          <Box display="flex" alignItems="center" justifyContent="space-between">
-            <Typography variant="h6" fontWeight={700}>
-              Minhas fotos
+      <Box display="flex" alignItems="center" justifyContent="space-between" gap={2}>
+        <Box>
+          <Typography component="h1" sx={{ color: "#ffffff", fontSize: 22, fontWeight: 700, lineHeight: 1.2 }}>
+            Suas fotos
+          </Typography>
+          {results.length > 0 && (
+            <Typography sx={{ color: "rgba(255,255,255,0.65)", fontSize: 14, mt: 0.25 }}>
+              {results.length} {results.length === 1 ? "encontrada" : "encontradas"}
             </Typography>
-            {/* Botão carrinho / sistema de compra desativado por enquanto
-            <Badge badgeContent={cart.length} color="primary">
-              <Box
-                onClick={handleCartClick}
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                  color: "#5a3cf1",
-                  cursor: cart.length > 0 ? "pointer" : "default",
-                  transition: "opacity 0.2s",
-                  "&:hover": cart.length > 0 ? { opacity: 0.8 } : {},
-                }}
-              >
-                <ShoppingCartOutlinedIcon />
-              </Box>
-            </Badge>
-            */}
-          </Box>
-
-          {searchMessage && (
-            <Typography variant="body2" >
-              {searchMessage}
-            </Typography>
-          )}
-
-          <Button
-            variant="contained"
-            size="large"
-            fullWidth
-            sx={{
-              background: "#ffffff",
-              color: "#111111",
-              borderRadius: 2,
-              py: 1.5,
-              "&:hover": {
-                background: "#e8e8e8",
-              },
-            }}
-            onClick={() => {
-              setResults([]);
-              setSearchMessage(null);
-              setStage("intro");
-            }}
-          >
-            Procurar novamente
-          </Button>
-
-          {results.length === 0 ? (
-            <Typography textAlign="center">
-              Nenhuma foto encontrada. Tente novamente com outra imagem.
-            </Typography>
-          ) : (
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
-                gap: 2,
-              }}
-            >
-              {results.map((item, idx) => (
-                <Box
-                  key={idx}
-                  onClick={() => handlePhotoClick(item)}
-                  sx={{
-                    borderRadius: 2,
-                    overflow: "hidden",
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                    background: "#fff",
-                    cursor: "pointer",
-                    transition: "transform 0.2s, box-shadow 0.2s",
-                    "&:hover": {
-                      transform: "scale(1.02)",
-                      boxShadow: "0 6px 16px rgba(0,0,0,0.12)",
-                    },
-                  }}
-                >
-                  {item.mediaType === "video" ? (
-                    <video
-                      src={item.url}
-                      controls
-                      style={{
-                        width: "100%",
-                        display: "block",
-                        aspectRatio: "3 / 4",
-                        objectFit: "cover",
-                        background: "#000",
-                      }}
-                    />
-                  ) : (
-                    <img
-                      src={item.url}
-                      alt={item.label || `Foto ${idx + 1}`}
-                      style={{
-                        width: "100%",
-                        display: "block",
-                        aspectRatio: "3 / 4",
-                        objectFit: "cover",
-                      }}
-                    />
-                  )}
-                </Box>
-              ))}
-            </Box>
           )}
         </Box>
+        <Button
+          variant="outlined"
+          sx={secondaryBtnSx}
+          onClick={() => {
+            setResults([]);
+            setSearchMessage(null);
+            setStage("intro");
+          }}
+        >
+          Nova busca
+        </Button>
       </Box>
+
+      {results.length === 0 ? (
+        <Stack alignItems="center" gap={2} sx={{ py: 8, textAlign: "center" }}>
+          <ImageOutlinedIcon sx={{ fontSize: 48, color: "rgba(255,255,255,0.5)" }} />
+          <Typography sx={{ color: "#ffffff", fontSize: 18, fontWeight: 600 }}>
+            Nenhuma foto encontrada
+          </Typography>
+          <Typography sx={{ color: "rgba(255,255,255,0.7)", fontSize: 15, maxWidth: 300 }}>
+            {searchMessage || "Tente de novo com mais luz e o rosto de frente."}
+          </Typography>
+        </Stack>
+      ) : (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
+            gap: 1.5,
+          }}
+        >
+          {results.map((item, idx) => (
+            <Box
+              key={idx}
+              component="button"
+              type="button"
+              onClick={() => handlePhotoClick(item)}
+              aria-label={item.label || `Abrir foto ${idx + 1}`}
+              sx={{
+                p: 0,
+                border: "1px solid rgba(255,255,255,0.1)",
+                borderRadius: 2,
+                overflow: "hidden",
+                background: "#161616",
+                cursor: "pointer",
+                display: "block",
+                transition: "border-color 0.2s",
+                "&:hover": { borderColor: "rgba(255,255,255,0.4)" },
+                "&:focus-visible": { outline: "2px solid #ffffff", outlineOffset: 2 },
+              }}
+            >
+              {item.mediaType === "video" ? (
+                <video
+                  src={item.url}
+                  muted
+                  playsInline
+                  style={{
+                    width: "100%",
+                    display: "block",
+                    aspectRatio: "3 / 4",
+                    objectFit: "cover",
+                    background: "#000",
+                  }}
+                />
+              ) : (
+                <img
+                  src={item.thumbUrl || item.url}
+                  alt={item.label || `Foto ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
+                  style={{
+                    width: "100%",
+                    display: "block",
+                    aspectRatio: "3 / 4",
+                    objectFit: "cover",
+                  }}
+                />
+              )}
+            </Box>
+          ))}
+        </Box>
+      )}
     </Box>
   );
 
@@ -877,131 +761,66 @@ export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) 
           setCartModalOpen(false);
           setSelectedPhoto(null);
         }}
-        maxWidth="sm"
+        maxWidth="xs"
         fullWidth
         slotProps={{
-          backdrop: {},
-          root: {
-            sx: {
-              zIndex: 1600,
-            },
-          },
+          root: { sx: { zIndex: 1600 } },
         }}
         PaperProps={{
           sx: {
-            backgroundColor: "#1a1a1a",
+            backgroundColor: "#161616",
             color: "#fff",
-            borderRadius: 2,
+            borderRadius: 3,
+            border: "1px solid rgba(255,255,255,0.12)",
           },
         }}
       >
-        <DialogTitle
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 2,
-            borderBottom: "1px solid rgba(255,255,255,0.1)",
-            pb: 2,
-            fontWeight: 600,
-          }}
-        >
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 48,
-              height: 48,
-              borderRadius: "50%",
-              backgroundColor: "rgba(90, 60, 241, 0.1)",
-            }}
-          >
-            <ImageOutlinedIcon sx={{ color: "#5a3cf1", fontSize: 28 }} />
-          </Box>
-          Foto
-        </DialogTitle>
-
-        <DialogContent sx={{ pt: 3, pb: 2 }}>
-          <Box
-            sx={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 2,
-              alignItems: "center",
-            }}
-          >
-            {selectedPhoto && (
-              <Box
-                sx={{
+        <DialogContent sx={{ p: 0 }}>
+          {selectedPhoto &&
+            (selectedPhoto.mediaType === "video" ? (
+              <video
+                src={selectedPhoto.url}
+                controls
+                playsInline
+                style={{
                   width: "100%",
-                  maxWidth: 300,
-                  borderRadius: 2,
-                  overflow: "hidden",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
+                  display: "block",
+                  maxHeight: "70vh",
+                  objectFit: "contain",
+                  background: "#000",
                 }}
-              >
-                {selectedPhoto.mediaType === "video" ? (
-                  <video
-                    src={selectedPhoto.url}
-                    controls
-                    style={{
-                      width: "100%",
-                      display: "block",
-                      aspectRatio: "3 / 4",
-                      objectFit: "cover",
-                      background: "#000",
-                    }}
-                  />
-                ) : (
-                  <img
-                    src={selectedPhoto.url}
-                    alt={selectedPhoto.label || "Foto selecionada"}
-                    style={{
-                      width: "100%",
-                      display: "block",
-                      aspectRatio: "3 / 4",
-                      objectFit: "cover",
-                    }}
-                  />
-                )}
-              </Box>
-            )}
-          </Box>
+              />
+            ) : (
+              <img
+                src={selectedPhoto.url}
+                alt={selectedPhoto.label || "Foto selecionada"}
+                style={{
+                  width: "100%",
+                  display: "block",
+                  maxHeight: "70vh",
+                  objectFit: "contain",
+                  background: "#000",
+                }}
+              />
+            ))}
         </DialogContent>
 
-        <DialogActions
-          sx={{
-            borderTop: "1px solid rgba(255,255,255,0.1)",
-            p: 2,
-            gap: 1,
-          }}
-        >
+        <DialogActions sx={{ p: 2, gap: 1.5 }}>
           <Button
+            variant="outlined"
             onClick={() => {
               setCartModalOpen(false);
               setSelectedPhoto(null);
             }}
-            sx={{
-              color: "rgba(255,255,255,0.7)",
-              "&:hover": {
-                backgroundColor: "rgba(255,255,255,0.05)",
-              },
-            }}
+            sx={{ ...secondaryBtnSx, flex: 1, minHeight: 48 }}
           >
-            Cancelar
+            Fechar
           </Button>
           <Button
             onClick={handleDownloadPhoto}
             variant="contained"
             startIcon={<DownloadIcon />}
-            sx={{
-              background: "#ffffff",
-              color: "#111111",
-              fontWeight: 600,
-              "&:hover": {
-                background: "#e8e8e8",
-              },
-            }}
+            sx={{ ...primaryBtnSx, flex: 1, minHeight: 48 }}
           >
             Baixar
           </Button>
@@ -1010,3 +829,7 @@ export default function PhotoAIPage({ eventId: eventIdProp }: PhotoAIPageProps) 
     </>
   );
 }
+
+// Next.js nao aceita props customizadas em page.tsx; este componente tambem e
+// importado por components/home/PhotoAI.tsx (que passa eventId), entao so o tipo do export muda.
+export default PhotoAIPage as unknown as () => React.JSX.Element;

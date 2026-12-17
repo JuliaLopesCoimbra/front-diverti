@@ -99,10 +99,10 @@ export default function AcessoPage() {
       document.cookie = `refresh_token=${refresh_token}; path=/; secure`;
       const { jwtDecode } = await import("jwt-decode");
       const decoded = jwtDecode<{ role: string }>(access_token);
-      if (decoded.role === "admin_master") router.push("/pages/admin-master/home");
-      else if (decoded.role === "admin") router.push("/pages/admin/home");
-      else if (decoded.role === "patrocinador") router.push("/pages/patrocinador/home");
-      else router.push("/pages/user/home");
+      if (decoded.role === "admin_master") router.replace("/pages/admin-master/home");
+      else if (decoded.role === "admin") router.replace("/pages/admin/home");
+      else if (decoded.role === "patrocinador") router.replace("/pages/patrocinador/home");
+      else router.replace("/pages/user/home");
     } catch (err: unknown) {
       setShowForgotPassword(true);
       if (err instanceof Error) {

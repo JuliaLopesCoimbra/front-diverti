@@ -6,6 +6,7 @@ interface SearchFaceResponse {
   images?: string[];
   matches?: Array<{
     image_url?: string;
+    thumbnail_url?: string | null;
     url?: string;
     image?: string;
     name?: string;
@@ -22,8 +23,7 @@ export async function searchFace(
 ): Promise<SearchFaceResponse> {
   const formData = new FormData();
   formData.append("file", file);
-  formData.append("threshold", "70");
-  formData.append("max_faces", "100"); // mais faces para fotos de grupo
+  // threshold e max_faces: o back aplica SEARCH_DEFAULT_THRESHOLD / SEARCH_MAX_FACES
   if (collectionId) formData.append("collection_id", collectionId);
   if (eventId) formData.append("event_id", eventId.toString());
 

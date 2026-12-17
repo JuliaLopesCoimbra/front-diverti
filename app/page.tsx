@@ -69,7 +69,7 @@ export default function LoginForm() {
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [mounted, setMounted] = useState(false);
 
-  const { login } = useAuth();
+  const { login, isAuthenticated, role } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -83,6 +83,17 @@ export default function LoginForm() {
     const id = setInterval(() => setCooldownSeconds((s) => (s <= 1 ? 0 : s - 1)), 1000);
     return () => clearInterval(id);
   }, [cooldownSeconds]);
+
+  // Ja logado: nao fica na tela de login (evita o "voltar" cair aqui)
+  useEffect(() => {
+    if (!isAuthenticated || !role) return;
+    const home =
+      role === "admin_master" ? "/pages/admin-master/home"
+      : role === "admin" ? "/pages/admin/home"
+      : role === "patrocinador" ? "/pages/patrocinador/home"
+      : "/pages/user/home";
+    router.replace(home);
+  }, [isAuthenticated, role, router]);
 
   const handleLogin = async () => {
     setLoading(true);
@@ -99,13 +110,13 @@ export default function LoginForm() {
       const { jwtDecode } = await import("jwt-decode");
       const decoded = jwtDecode<{ role: string }>(access_token);
       if (decoded.role === "admin_master") {
-        router.push("/pages/admin-master/home");
+        router.replace("/pages/admin-master/home");
       } else if (decoded.role === "admin") {
-        router.push("/pages/admin/home");
+        router.replace("/pages/admin/home");
       } else if (decoded.role === "patrocinador") {
-        router.push("/pages/patrocinador/home");
+        router.replace("/pages/patrocinador/home");
       } else {
-        router.push("/pages/user/home");
+        router.replace("/pages/user/home");
       }
     } catch (err: unknown) {
       setShowForgotPassword(true);

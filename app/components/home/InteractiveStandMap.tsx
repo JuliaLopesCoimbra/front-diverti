@@ -162,6 +162,82 @@ export default function InteractiveStandMap({ eventId, mapImageUrl }: Props) {
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [selectedStand, setSelectedStand] = useState<UserEventStand | null>(null);
 
+  // ── Bottom sheet: arrastar para baixo para fechar (sem recarregar a página) ──
+  const [sheetDrag, setSheetDrag] = useState(0);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  const sheetDragRef = useRef(0);
+  const sheetTouch = useRef({ startY: 0, lastY: 0, lastT: 0, velocity: 0, active: false, tracking: false });
+
+  // Enquanto a modal está aberta, o "puxar para atualizar" do navegador fica desligado
+  useEffect(() => {
+    if (!selectedStand) return;
+    const html = document.documentElement;
+    const prev = html.style.overscrollBehaviorY;
+    html.style.overscrollBehaviorY = "contain";
+    return () => { html.style.overscrollBehaviorY = prev; };
+  }, [selectedStand]);
+
+  useEffect(() => {
+    if (!sheetEl) return;
+    const t = sheetTouch.current;
+
+    const onStart = (e: TouchEvent) => {
+      const y = e.touches[0].clientY;
+      const scroller = sheetScrollRef.current;
+      const insideScroll = !!scroller && scroller.contains(e.target as Node);
+      // Só arrasta se o toque começou fora da rolagem, ou se a rolagem está no topo
+      t.tracking = !insideScroll || (scroller?.scrollTop ?? 0) <= 0;
+      t.active = false;
+      t.startY = t.lastY = y;
+      t.lastT = Date.now();
+      t.velocity = 0;
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (!t.tracking) return;
+      const y = e.touches[0].clientY;
+      const dy = y - t.startY;
+      if (!t.active) {
+        if (dy > 8) { t.active = true; setSheetDragging(true); }
+        else { if (dy < -8) t.tracking = false; return; }
+      }
+      if (e.cancelable) e.preventDefault(); // impede o pull-to-refresh nativo
+      const now = Date.now();
+      t.velocity = (y - t.lastY) / Math.max(1, now - t.lastT);
+      t.lastY = y;
+      t.lastT = now;
+      sheetDragRef.current = Math.max(0, dy);
+      setSheetDrag(sheetDragRef.current);
+    };
+
+    const onEnd = () => {
+      const wasActive = t.active;
+      t.active = false;
+      t.tracking = false;
+      if (!wasActive) return;
+      setSheetDragging(false);
+      if (sheetDragRef.current > 110 || t.velocity > 0.6) {
+        setSelectedStand(null);
+      } else {
+        sheetDragRef.current = 0;
+        setSheetDrag(0);
+      }
+    };
+
+    sheetEl.addEventListener("touchstart", onStart, { passive: true });
+    sheetEl.addEventListener("touchmove", onMove, { passive: false });
+    sheetEl.addEventListener("touchend", onEnd);
+    sheetEl.addEventListener("touchcancel", onEnd);
+    return () => {
+      sheetEl.removeEventListener("touchstart", onStart);
+      sheetEl.removeEventListener("touchmove", onMove);
+      sheetEl.removeEventListener("touchend", onEnd);
+      sheetEl.removeEventListener("touchcancel", onEnd);
+    };
+  }, [sheetEl]);
+
   const [selectedDate, setSelectedDate] = useState("");
   const [bookingSessionId, setBookingSessionId] = useState<number | null>(null);
   const [bookingToShowQr, setBookingToShowQr] = useState<UserStandBooking | null>(null);
@@ -669,8 +745,15 @@ export default function InteractiveStandMap({ eventId, mapImageUrl }: Props) {
         keepMounted={false}
         fullWidth
         maxWidth="sm"
+        TransitionProps={{
+          onExited: () => { sheetDragRef.current = 0; setSheetDrag(0); },
+        }}
         PaperProps={{
+          ref: setSheetEl,
           sx: {
+            transform: `translateY(${sheetDrag}px)`,
+            transition: sheetDragging ? "none" : "transform 0.2s ease-out",
+            overscrollBehavior: "contain",
             position: "fixed",
             bottom: 0,
             left: 0,
@@ -691,6 +774,25 @@ export default function InteractiveStandMap({ eventId, mapImageUrl }: Props) {
       >
         {selectedStand && (
           <>
+            {/* Alça: indica que dá para arrastar para baixo e fechar */}
+            <Box
+              aria-hidden
+              sx={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 28,
+                zIndex: 3,
+                display: "flex",
+                justifyContent: "center",
+                pt: 1,
+                touchAction: "none",
+              }}
+            >
+              <Box sx={{ width: 40, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.55)" }} />
+            </Box>
+
             {/* Stand image header */}
             {selectedStand.image_url && (
               <Box sx={{ position: "relative", height: { xs: 180, sm: 220 }, flexShrink: 0 }}>
@@ -729,7 +831,7 @@ export default function InteractiveStandMap({ eventId, mapImageUrl }: Props) {
               </DialogTitle>
             )}
 
-            <DialogContent sx={{ px: 2.5, py: 2, overflowY: "auto", flex: 1 }}>
+            <DialogContent ref={sheetScrollRef} sx={{ px: 2.5, py: 2, overflowY: "auto", overscrollBehaviorY: "contain", flex: 1 }}>
 
               {/* Queue type info card */}
               {selectedStand && (() => {
